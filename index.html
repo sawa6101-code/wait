@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>待機場所確認</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #f3f4f6; color: #111827; font-size: 14px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10; background: #2563eb; color: #fff;
+    padding: 8px 10px calc(8px + env(safe-area-inset-top, 0px));
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 17px; margin: 0; }
+  header .date { font-size: 13px; opacity: .9; }
+  header .spacer { flex: 1; }
+  .hbtn {
+    background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.5);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer;
+  }
+  .hbtn:active { background: rgba(255,255,255,.35); }
+  #historyBanner {
+    display: none; background: #fef3c7; color: #92400e; padding: 8px 10px;
+    font-size: 13px; align-items: center; gap: 8px;
+  }
+  #historyBanner button {
+    background: #fff; border: 1px solid #d97706; color: #92400e;
+    border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 13px;
+  }
+  .toolbar { padding: 8px 10px 0; display: flex; flex-direction: column; gap: 8px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 2px solid transparent; border-radius: 999px; padding: 4px 10px;
+    font-size: 13px; cursor: pointer; color: #111827; background: #e5e7eb;
+  }
+  .chip b { font-size: 15px; }
+  .chip.active { border-color: #111827; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #search {
+    flex: 1; min-width: 140px; padding: 8px 10px; font-size: 16px;
+    border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+  }
+  .toggle {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 8px;
+    padding: 8px 12px; font-size: 14px; cursor: pointer;
+  }
+  .toggle.on { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
+  #contPlaces { display: none; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #contPlaces .label { font-size: 13px; color: #374151; }
+  .pbtn {
+    border: 2px solid transparent; border-radius: 8px; padding: 7px 12px;
+    font-size: 14px; cursor: pointer; color: #111827;
+  }
+  .pbtn.active { border-color: #111827; font-weight: bold; }
+  #grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 5px; padding: 10px;
+  }
+  .cell {
+    border: 1px solid rgba(0,0,0,.15); border-radius: 8px; min-height: 56px;
+    padding: 4px 2px; cursor: pointer; text-align: center; color: #111827;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .cell .num { font-size: 19px; font-weight: bold; line-height: 1.15; }
+  .cell .place { font-size: 11px; line-height: 1.2; }
+  .cell .note {
+    font-size: 10px; line-height: 1.2; color: #374151; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cell.dim { opacity: .13; }
+  .cell:active { filter: brightness(.92); }
+  footer { padding: 0 10px 24px; color: #6b7280; font-size: 12px; }
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20;
+    align-items: flex-end; justify-content: center;
+  }
+  .modal {
+    background: #fff; width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+    border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  @media (min-width: 600px) {
+    .modal-bg { align-items: center; }
+    .modal { border-radius: 16px; }
+  }
+  .modal h2 { margin: 0 0 12px; font-size: 18px; }
+  .place-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .place-grid .pbtn { padding: 10px 14px; font-size: 15px; }
+  .modal label { display: block; font-size: 13px; color: #374151; margin: 10px 0 4px; }
+  .modal input[type="text"], .modal input[type="number"] {
+    width: 100%; padding: 10px; font-size: 16px; border: 1px solid #d1d5db; border-radius: 8px;
+  }
+  .modal .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .modal .actions button {
+    flex: 1; padding: 12px; font-size: 15px; border-radius: 10px; cursor: pointer;
+    border: 1px solid #d1d5db; background: #fff;
+  }
+  .modal .actions .primary { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
+  .modal .actions .danger { color: #b91c1c; border-color: #fca5a5; }
+  .place-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .place-row input[type="text"] { flex: 1; }
+  .place-row input[type="color"] {
+    width: 44px; height: 40px; padding: 2px; border: 1px solid #d1d5db;
+    border-radius: 8px; background: #fff; cursor: pointer;
+  }
+  .place-row .del {
+    border: 1px solid #fca5a5; color: #b91c1c; background: #fff;
+    border-radius: 8px; padding: 8px 10px; cursor: pointer;
+  }
+  .hint { font-size: 12px; color: #6b7280; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>待機場所確認</h1>
+  <span class="date" id="dateLabel"></span>
+  <span class="spacer"></span>
+  <button class="hbtn" id="prevBtn">前日</button>
+  <button class="hbtn" id="settingsBtn">設定</button>
+</header>
+<div id="historyBanner">
+  <span id="historyLabel"></span>
+  <button id="backTodayBtn">今日に戻る</button>
+</div>
+<div class="toolbar">
+  <div class="counts" id="counts"></div>
+  <div class="row">
+    <input id="search" type="search" placeholder="番号・備考で検索" autocomplete="off">
+    <button class="toggle" id="contToggle">連続入力</button>
+  </div>
+  <div id="contPlaces"><span class="label">タップで適用:</span></div>
+</div>
+<div id="grid"></div>
+<footer>データはこの端末のブラウザ内（localStorage）にだけ保存されます。日付が変わると自動でリセットされ、前日分は「前日」ボタンで見られます。</footer>
+
+<div class="modal-bg" id="editBg">
+  <div class="modal">
+    <h2 id="editTitle"></h2>
+    <div class="place-grid" id="editPlaces"></div>
+    <label for="editNote">備考</label>
+    <input id="editNote" type="text" placeholder="例: 車で待機、15分後に戻る など">
+    <div class="actions">
+      <button id="editClear" class="danger">クリア</button>
+      <button id="editCancel">キャンセル</button>
+      <button id="editSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="settingsBg">
+  <div class="modal">
+    <h2>設定</h2>
+    <label for="maxInput">最大番号（10〜300）</label>
+    <input id="maxInput" type="number" min="10" max="300" step="1">
+    <label>場所（名前と色）</label>
+    <div id="placeSettings"></div>
+    <button class="toggle" id="addPlaceBtn">＋ 場所を追加</button>
+    <div class="hint">場所を削除すると、その場所に設定されていた番号は「未設定」に戻ります。</div>
+    <label>今日の入力</label>
+    <button class="toggle" id="resetTodayBtn" style="color:#b91c1c;border-color:#fca5a5;">今日の入力をすべてリセット</button>
+    <div class="actions">
+      <button id="settingsClose" class="primary">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+var STORAGE_KEY = "wait-app-v1";
+var NONE_ID = "none";
+var DEFAULT_PLACES = [
+  { id: NONE_ID, name: "未設定", color: "#e5e7eb" },
+  { id: "waiting", name: "待合室", color: "#93c5fd" },
+  { id: "outside", name: "店外", color: "#fca5a5" },
+  { id: "shopping", name: "買い物", color: "#fcd34d" },
+  { id: "later", name: "後日", color: "#c4b5fd" },
+  { id: "done", name: "完了", color: "#6ee7b7" }
+];
+var NEW_COLORS = ["#f9a8d4", "#67e8f9", "#fdba74", "#a5b4fc", "#fde68a", "#86efac"];
+
+function todayStr(d) {
+  d = d || new Date();
+  var m = String(d.getMonth() + 1).padStart(2, "0");
+  var day = String(d.getDate()).padStart(2, "0");
+  return d.getFullYear() + "-" + m + "-" + day;
+}
+function fmtDate(s) {
+  var p = s.split("-");
+  return Number(p[0]) + "年" + Number(p[1]) + "月" + Number(p[2]) + "日";
+}
+function defaultState() {
+  return {
+    date: todayStr(),
+    max: 120,
+    places: JSON.parse(JSON.stringify(DEFAULT_PLACES)),
+    entries: {},
+    history: {}
+  };
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    var s = JSON.parse(raw);
+    if (!s || !Array.isArray(s.places) || !s.places.length) return defaultState();
+    if (!s.places.some(function (p) { return p.id === NONE_ID; })) {
+      s.places.unshift({ id: NONE_ID, name: "未設定", color: "#e5e7eb" });
+    }
+    s.entries = s.entries || {};
+    s.history = s.history || {};
+    s.max = Math.min(300, Math.max(10, Number(s.max) || 120));
+    s.date = s.date || todayStr();
+    return s;
+  } catch (e) {
+    return defaultState();
+  }
+}
+var state = loadState();
+var viewDate = null;          // null = 今日、文字列 = 過去日を表示中（読み取り専用）
+var filterPlaceId = null;     // 件数チップでの絞り込み
+var continuous = false;       // 連続入力モード
+var contPlaceId = null;       // 連続入力で適用する場所
+var editNum = null;
+var editPlaceId = NONE_ID;
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function placeById(id, places) {
+  places = places || state.places;
+  for (var i = 0; i < places.length; i++) if (places[i].id === id) return places[i];
+  return places[0];
+}
+function rolloverIfNeeded() {
+  var t = todayStr();
+  if (state.date === t) return false;
+  if (Object.keys(state.entries).length > 0) {
+    state.history[state.date] = {
+      max: state.max,
+      places: JSON.parse(JSON.stringify(state.places)),
+      entries: state.entries
+    };
+    var dates = Object.keys(state.history).sort();
+    while (dates.length > 7) { delete state.history[dates.shift()]; }
+  }
+  state.date = t;
+  state.entries = {};
+  viewDate = null;
+  filterPlaceId = null;
+  save();
+  return true;
+}
+function currentView() {
+  if (viewDate && state.history[viewDate]) {
+    var h = state.history[viewDate];
+    return { max: h.max, places: h.places, entries: h.entries, readonly: true };
+  }
+  return { max: state.max, places: state.places, entries: state.entries, readonly: false };
+}
+function entryOf(view, n) {
+  return view.entries[String(n)] || null;
+}
+function matches(view, n) {
+  var e = entryOf(view, n);
+  var pid = e ? e.placeId : NONE_ID;
+  if (filterPlaceId && pid !== filterPlaceId) return false;
+  var q = document.getElementById("search").value.trim();
+  if (q) {
+    if (String(n).indexOf(q) !== -1) return true;
+    if (e && e.note && e.note.indexOf(q) !== -1) return true;
+    return false;
+  }
+  return true;
+}
+function render() {
+  var view = currentView();
+  document.getElementById("dateLabel").textContent =
+    fmtDate(viewDate || state.date) + (viewDate ? "（過去）" : "");
+  var banner = document.getElementById("historyBanner");
+  if (viewDate) {
+    banner.style.display = "flex";
+    document.getElementById("historyLabel").textContent =
+      fmtDate(viewDate) + " の記録を表示中（変更できません）";
+  } else {
+    banner.style.display = "none";
+  }
+  document.getElementById("prevBtn").style.display = viewDate ? "none" : "";
+  document.getElementById("contToggle").style.display = viewDate ? "none" : "";
+
+  // 件数チップ
+  var counts = {};
+  view.places.forEach(function (p) { counts[p.id] = 0; });
+  for (var n = 1; n <= view.max; n++) {
+    var e = entryOf(view, n);
+    var pid = e && counts.hasOwnProperty(e.placeId) ? e.placeId : NONE_ID;
+    counts[pid]++;
+  }
+  var countsEl = document.getElementById("counts");
+  countsEl.innerHTML = "";
+  view.places.forEach(function (p) {
+    var b = document.createElement("button");
+    b.className = "chip" + (filterPlaceId === p.id ? " active" : "");
+    b.style.background = p.color;
+    b.innerHTML = "";
+    b.appendChild(document.createTextNode(p.name + " "));
+    var bold = document.createElement("b");
+    bold.textContent = counts[p.id];
+    b.appendChild(bold);
+    b.onclick = function () {
+      filterPlaceId = (filterPlaceId === p.id) ? null : p.id;
+      render();
+    };
+    countsEl.appendChild(b);
+  });
+
+  // 連続入力の場所ボタン
+  var contEl = document.getElementById("contPlaces");
+  contEl.style.display = (continuous && !viewDate) ? "flex" : "none";
+  Array.prototype.slice.call(contEl.querySelectorAll(".pbtn")).forEach(function (el) { el.remove(); });
+  if (!contPlaceId || !state.places.some(function (p) { return p.id === contPlaceId; })) {
+    contPlaceId = state.places.length > 1 ? state.places[1].id : NONE_ID;
+  }
+  state.places.forEach(function (p) {
+    var b = document.createElement("button");
+    b.className = "pbtn" + (contPlaceId === p.id ? " active" : "");
+    b.style.background = p.color;
+    b.textContent = p.name;
+    b.onclick = function () { contPlaceId = p.id; render(); };
+    contEl.appendChild(b);
+  });
+  document.getElementById("contToggle").className = "toggle" + (continuous ? " on" : "");
+
+  // グリッド
+  var grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  var frag = document.createDocumentFragment();
+  for (var i = 1; i <= view.max; i++) {
+    (function (num) {
+      var entry = entryOf(view, num);
+      var place = placeById(entry ? entry.placeId : NONE_ID, view.places);
+      var cell = document.createElement("button");
+      cell.className = "cell" + (matches(view, num) ? "" : " dim");
+      cell.style.background = place.color;
+      var numEl = document.createElement("span");
+      numEl.className = "num";
+      numEl.textContent = num;
+      cell.appendChild(numEl);
+      if (place.id !== NONE_ID) {
+        var pl = document.createElement("span");
+        pl.className = "place";
+        pl.textContent = place.name;
+        cell.appendChild(pl);
+      }
+      if (entry && entry.note) {
+        var nt = document.createElement("span");
+        nt.className = "note";
+        nt.textContent = entry.note;
+        cell.appendChild(nt);
+      }
+      cell.onclick = function () {
+        if (viewDate) return;
+        if (continuous) {
+          applyPlace(num, contPlaceId);
+        } else {
+          openEdit(num);
+        }
+      };
+      frag.appendChild(cell);
+    })(i);
+  }
+  grid.appendChild(frag);
+}
+function applyPlace(num, placeId) {
+  var key = String(num);
+  var e = state.entries[key] || { placeId: NONE_ID, note: "" };
+  e.placeId = placeId;
+  if (e.placeId === NONE_ID && !e.note) delete state.entries[key];
+  else state.entries[key] = e;
+  save();
+  render();
+}
+// ---- 編集モーダル ----
+function openEdit(num) {
+  editNum = num;
+  var e = state.entries[String(num)];
+  editPlaceId = e ? e.placeId : NONE_ID;
+  document.getElementById("editTitle").textContent = num + " 番の待機場所";
+  document.getElementById("editNote").value = e ? (e.note || "") : "";
+  renderEditPlaces();
+  document.getElementById("editBg").style.display = "flex";
+}
+function renderEditPlaces() {
+  var el = document.getElementById("editPlaces");
+  el.innerHTML = "";
+  state.places.forEach(function (p) {
+    var b = document.createElement("button");
+    b.className = "pbtn" + (editPlaceId === p.id ? " active" : "");
+    b.style.background = p.color;
+    b.textContent = p.name;
+    b.onclick = function () { editPlaceId = p.id; renderEditPlaces(); };
+    el.appendChild(b);
+  });
+}
+function closeEdit() { document.getElementById("editBg").style.display = "none"; }
+document.getElementById("editSave").onclick = function () {
+  var note = document.getElementById("editNote").value.trim();
+  var key = String(editNum);
+  if (editPlaceId === NONE_ID && !note) delete state.entries[key];
+  else state.entries[key] = { placeId: editPlaceId, note: note };
+  save(); closeEdit(); render();
+};
+document.getElementById("editClear").onclick = function () {
+  delete state.entries[String(editNum)];
+  save(); closeEdit(); render();
+};
+document.getElementById("editCancel").onclick = closeEdit;
+document.getElementById("editBg").addEventListener("click", function (ev) {
+  if (ev.target === this) closeEdit();
+});
+// ---- 設定モーダル ----
+function openSettings() {
+  document.getElementById("maxInput").value = state.max;
+  renderPlaceSettings();
+  document.getElementById("settingsBg").style.display = "flex";
+}
+function renderPlaceSettings() {
+  var el = document.getElementById("placeSettings");
+  el.innerHTML = "";
+  state.places.forEach(function (p) {
+    var row = document.createElement("div");
+    row.className = "place-row";
+    var name = document.createElement("input");
+    name.type = "text";
+    name.value = p.name;
+    name.onchange = function () {
+      p.name = name.value.trim() || p.name;
+      name.value = p.name;
+      save(); render();
+    };
+    var color = document.createElement("input");
+    color.type = "color";
+    color.value = /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : "#e5e7eb";
+    color.oninput = function () { p.color = color.value; save(); render(); };
+    row.appendChild(name);
+    row.appendChild(color);
+    if (p.id !== NONE_ID) {
+      var del = document.createElement("button");
+      del.className = "del";
+      del.textContent = "削除";
+      del.onclick = function () {
+        if (!confirm("「" + p.name + "」を削除しますか？この場所の番号は未設定に戻ります。")) return;
+        Object.keys(state.entries).forEach(function (k) {
+          if (state.entries[k].placeId === p.id) {
+            if (state.entries[k].note) state.entries[k].placeId = NONE_ID;
+            else delete state.entries[k];
+          }
+        });
+        state.places = state.places.filter(function (x) { return x.id !== p.id; });
+        if (filterPlaceId === p.id) filterPlaceId = null;
+        save(); renderPlaceSettings(); render();
+      };
+      row.appendChild(del);
+    }
+    el.appendChild(row);
+  });
+}
+document.getElementById("settingsBtn").onclick = openSettings;
+document.getElementById("settingsClose").onclick = function () {
+  document.getElementById("settingsBg").style.display = "none";
+};
+document.getElementById("settingsBg").addEventListener("click", function (ev) {
+  if (ev.target === this) this.style.display = "none";
+});
+document.getElementById("maxInput").onchange = function () {
+  var v = Math.min(300, Math.max(10, Math.round(Number(this.value) || 120)));
+  this.value = v;
+  state.max = v;
+  save(); render();
+};
+document.getElementById("addPlaceBtn").onclick = function () {
+  var id = "p" + Date.now().toString(36);
+  var color = NEW_COLORS[state.places.length % NEW_COLORS.length];
+  state.places.push({ id: id, name: "新しい場所", color: color });
+  save(); renderPlaceSettings(); render();
+};
+document.getElementById("resetTodayBtn").onclick = function () {
+  if (!confirm("今日の入力をすべてリセットしますか？")) return;
+  state.entries = {};
+  save(); render();
+};
+// ---- その他 ----
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("contToggle").onclick = function () {
+  continuous = !continuous;
+  render();
+};
+document.getElementById("prevBtn").onclick = function () {
+  var dates = Object.keys(state.history).sort();
+  if (!dates.length) { alert("前日の記録はまだありません。"); return; }
+  viewDate = dates[dates.length - 1];
+  filterPlaceId = null;
+  render();
+};
+document.getElementById("backTodayBtn").onclick = function () {
+  viewDate = null;
+  filterPlaceId = null;
+  render();
+};
+rolloverIfNeeded();
+save();
+render();
+setInterval(function () { if (rolloverIfNeeded()) render(); }, 60000);
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && rolloverIfNeeded()) render();
+});
+</script>
+</body>
+</html>
